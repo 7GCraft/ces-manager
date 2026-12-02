@@ -1,0 +1,65 @@
+name: Build Windows application
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main-ai
+
+jobs:
+  build:
+    name: Build Windows x64 package
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 14.15.4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          $env:PYTHON = "$env:pythonLocation\python.exe"
+          $env:npm_config_python = $env:PYTHON
+          npm ci
+
+      - name: Rebuild SQLite for Electron
+        shell: pwsh
+        run: |
+          $env:PYTHON = "$env:pythonLocation\python.exe"
+          $env:npm_config_python = $env:PYTHON
+          npm run rebuild
+
+      - name: Verify SQLite loads in Electron
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & '.\node_modules\electron\dist\electron.exe' -e "require('sqlite3'); console.log('sqlite3 loads in Electron')"
+
+      - name: Run tests
+        run: npm test -- --runInBand
+
+      - name: Package Windows application
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $packageName = "CES Application $version"
+          npx electron-packager . $packageName --platform=win32 --arch=x64 --out=release --prune=true
+          Compress-Archive -Path "release\$packageName-win32-x64\*" -DestinationPath "release\$packageName-win32-x64.zip"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CES-Windows-x64
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 30
