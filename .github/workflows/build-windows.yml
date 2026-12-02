@@ -25,6 +25,9 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Upgrade npm for native module builds
+        run: npm install --global npm@8.19.4
+
       - name: Install dependencies
         shell: pwsh
         run: |
