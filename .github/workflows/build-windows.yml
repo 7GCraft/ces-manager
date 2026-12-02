@@ -40,7 +40,8 @@ jobs:
         run: |
           $env:PYTHON = "$env:pythonLocation\python.exe"
           $env:npm_config_python = $env:PYTHON
-          npm run rebuild
+          $env:npm_config_force_process_config = 'true'
+          npm rebuild sqlite3 --build-from-source --runtime=electron --target=11.2.1 --dist-url=https://electronjs.org/headers
 
       - name: Verify SQLite loads in Electron
         shell: pwsh
