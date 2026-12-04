@@ -2,9 +2,12 @@ name: Build Windows application
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches:
-      - main-ai
+    inputs:
+      version:
+        description: 'Application version (e.g. 1.0.0 or 1.1.0-beta.1)'
+        required: true
+        default: '1.0.0'
+        type: string
 
 jobs:
   build:
@@ -35,6 +38,15 @@ jobs:
           $env:npm_config_python = $env:PYTHON
           npm ci
 
+      - name: Set application version
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          node -e "const version = process.env.BUILD_VERSION; if (require('semver').valid(version) !== version) { console.error('Enter a version like 1.0.0 or 1.1.0-beta.1, without build metadata.'); process.exit(1); }"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm version $env:BUILD_VERSION --no-git-tag-version --allow-same-version --ignore-scripts
+
       - name: Rebuild SQLite for Electron
         shell: pwsh
         run: |
@@ -54,16 +66,19 @@ jobs:
 
       - name: Package Windows application
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
         run: |
-          $version = node -p "require('./package.json').version"
-          $packageName = "CES Application $version"
-          npx electron-packager . $packageName --platform=win32 --arch=x64 --out=release --prune=true
+          $packageName = "CES Application $env:BUILD_VERSION"
+          $fileVersion = ($env:BUILD_VERSION -split '-', 2)[0]
+          npx electron-packager . $packageName --app-version=$fileVersion --platform=win32 --arch=x64 --out=release --prune=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "release\$packageName-win32-x64\*" -DestinationPath "release\$packageName-win32-x64.zip"
 
       - name: Upload Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: CES-Windows-x64
+          name: CES-${{ inputs.version }}-Windows-x64
           path: release/*.zip
           if-no-files-found: error
           retention-days: 30
