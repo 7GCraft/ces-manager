@@ -1,0 +1,84 @@
+name: Build Windows application
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Application version (e.g. 1.0.0 or 1.1.0-beta.1)'
+        required: true
+        default: '1.0.0'
+        type: string
+
+jobs:
+  build:
+    name: Build Windows x64 package
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 14.15.4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Upgrade npm for native module builds
+        run: npm install --global npm@8.19.4
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          $env:PYTHON = "$env:pythonLocation\python.exe"
+          $env:npm_config_python = $env:PYTHON
+          npm ci
+
+      - name: Set application version
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          node -e "const version = process.env.BUILD_VERSION; if (require('semver').valid(version) !== version) { console.error('Enter a version like 1.0.0 or 1.1.0-beta.1, without build metadata.'); process.exit(1); }"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm version $env:BUILD_VERSION --no-git-tag-version --allow-same-version --ignore-scripts
+
+      - name: Rebuild SQLite for Electron
+        shell: pwsh
+        run: |
+          $env:PYTHON = "$env:pythonLocation\python.exe"
+          $env:npm_config_python = $env:PYTHON
+          $env:npm_config_force_process_config = 'true'
+          npm rebuild sqlite3 --build-from-source --runtime=electron --target=11.2.1 --dist-url=https://electronjs.org/headers
+
+      - name: Verify SQLite loads in Electron
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & '.\node_modules\electron\dist\electron.exe' -e "require('sqlite3'); console.log('sqlite3 loads in Electron')"
+
+      - name: Run tests
+        run: npm test -- --runInBand
+
+      - name: Package Windows application
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          $packageName = "CES Application $env:BUILD_VERSION"
+          $fileVersion = ($env:BUILD_VERSION -split '-', 2)[0]
+          npx electron-packager . $packageName --app-version=$fileVersion --platform=win32 --arch=x64 --out=release --prune=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "release\$packageName-win32-x64\*" -DestinationPath "release\$packageName-win32-x64.zip"
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CES-${{ inputs.version }}-Windows-x64
+          path: release/*.zip
+          if-no-files-found: error
+          retention-days: 30

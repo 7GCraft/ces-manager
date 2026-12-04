@@ -1,27 +1,35 @@
-const config = require('../services/config.json');
-let dbConfig = config.knexConfig;
 const fs = require('fs');
 const knex = require('knex');
+const config = require('../services/config.json');
 
-const getKnexObject = () => {
-    if (dbConfig.client === 'sqlite3') {
-        return getSqliteKnexObject();
-    }
-}
-
-module.exports = {
-    getKnexObject
-}
+let knexInstance;
 
 /**
  * Get knex object with sqlite client
  */
 function getSqliteKnexObject() {
-    const filepaths = config.sqlite_config.filepath;
-    for (let filepath of filepaths) {
-        if (fs.existsSync(filepath)) {
-            dbConfig.connection.filename = filepath;
-            return knex(dbConfig);
-        }
-    }
+  if (knexInstance) return knexInstance;
+
+  const filepath = config.sqlite_config.filepath.find(fs.existsSync);
+  if (!filepath) return undefined;
+
+  const dbConfig = {
+    ...config.knexConfig,
+    connection: {
+      ...config.knexConfig.connection,
+      filename: filepath,
+    },
+  };
+
+  knexInstance = knex(dbConfig);
+  return knexInstance;
 }
+
+const getKnexObject = () => {
+  if (config.knexConfig.client !== 'sqlite3') return undefined;
+  return getSqliteKnexObject();
+};
+
+module.exports = {
+  getKnexObject,
+};
