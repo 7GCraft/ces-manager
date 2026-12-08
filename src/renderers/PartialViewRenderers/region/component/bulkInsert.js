@@ -1,3 +1,5 @@
+/* global $, ipcRenderer */
+
 let ComponentTypes = [];
 let Resources = [];
 let Facilities = [];
@@ -140,23 +142,26 @@ function getResourceTiers() {
 }
 
 function getFacilitiesList() {
-  let dataAvailable = false;
   const { RegionID } = getProcessArgObj();
-  ipcRenderer.send('Facility:getFacilitiesByRegion', parseInt(RegionID));
   ipcRenderer.once('Facility:getFacilitiesByRegionOK', (e, res) => {
-    dataAvailable = true;
-    $('#selFacility').empty();
-    $('#selFacility').append('<option selected value="">NONE</option>');
-    if (res != null) {
-      Facilities = res;
-      res.forEach((facility) => {
-        $('#selFacility').append($('<option>', {
+    Facilities = res || [];
+    $('#selFacility, #selTemplateFacility').each((index, select) => {
+      const dropdown = $(select);
+      const previousFacilityId = dropdown.val();
+      dropdown.empty().append('<option selected value="">NONE</option>');
+      Facilities.forEach((facility) => {
+        dropdown.append($('<option>', {
           value: facility.facilityId,
           text: facility.facilityName,
         }));
       });
-    }
+      if (previousFacilityId) {
+        dropdown.val(previousFacilityId);
+        if (dropdown.val() === null) dropdown.val('').trigger('change');
+      }
+    });
   });
+  ipcRenderer.send('Facility:getFacilitiesByRegion', parseInt(RegionID, 10));
 }
 
 function initComponentTemplatesDropdown() {
@@ -262,9 +267,9 @@ function addComponentCost(components) {
 }
 
 function addTemplateWithCost(components) {
+  const facilityId = $('#selTemplateFacility').val() || null;
   components.forEach((component) => {
-    component.facilityId = $('#selFacility').val();
-    doInsertComponent(component);
+    doInsertComponent({ ...component, facilityId });
   });
   $('#addTemplateCostModal').find(':input').val(null);
   $('#addTemplateCostModal').modal('hide');
@@ -314,7 +319,7 @@ function getDataFromForm() {
   componentObj.componentName = $('#txtComponentName').val();
   componentObj.componentType = { componentTypeId };
   componentObj.regionId = parseInt(getProcessArgObj().RegionID);
-  componentObj.facilityId = ($('#selFacility').val() == '') ? null : $('#selFacility').val();
+  componentObj.facilityId = $('#selFacility').val() || null;
 
   if ($('#chkChild').is(':checked')) {
     componentObj.isChild = true;
