@@ -39,7 +39,27 @@ const getKnexObject = () => {
   return getSqliteKnexObject();
 };
 
+const initialiseSchema = async (database = getKnexObject()) => {
+  const {
+    TABLE_STATE,
+    TABLE_REGION,
+    COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE: exemptionColumn,
+  } = config.constants;
+
+  await database.transaction(async (trx) => {
+    const [hasStateExemption, hasRegionExemption] = await Promise.all([
+      trx.schema.hasColumn(TABLE_STATE, exemptionColumn),
+      trx.schema.hasColumn(TABLE_REGION, exemptionColumn),
+    ]);
+    const addExemption = (table) => table.boolean(exemptionColumn).notNullable().defaultTo(false);
+
+    if (!hasStateExemption) await trx.schema.alterTable(TABLE_STATE, addExemption);
+    if (!hasRegionExemption) await trx.schema.alterTable(TABLE_REGION, addExemption);
+  });
+};
+
 module.exports = {
   getDatabasePath,
   getKnexObject,
+  initialiseSchema,
 };

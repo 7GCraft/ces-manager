@@ -191,6 +191,7 @@ function getStateInfo() {
         $('#nmbAdminRegionModifier').val(res.adminRegionModifier * 100);
         $('#txtDescription').val(res.desc);
         $('#nmbExpenses').val(res.expenses);
+        $('#chkDisableSeasonalCorruptionIncrease').prop('checked', res.disableSeasonalCorruptionIncrease);
     });
 
     getRegions();
@@ -429,6 +430,8 @@ function frmUpdateState_onSubmit() {
         stateObj["stateName"] = $('#txtStateName').val();
         stateObj["treasuryAmt"] = ($('#nmbTreasury').val() == "") ? 0 : parseInt($('#nmbTreasury').val());
         stateObj["adminRegionModifier"] = ($('#nmbAdminRegionModifier').val() == "") ? 0 : parseFloat($('#nmbAdminRegionModifier').val() / 100);
+        stateObj.disableSeasonalCorruptionIncrease = $('#chkDisableSeasonalCorruptionIncrease')
+            .is(':checked');
         stateObj["expenses"] = ($('#nmbExpenses').val() == "") ? 0 : parseInt($('#nmbExpenses').val());
         stateObj[DESCENDING] = $('#txtDescription').val();
 

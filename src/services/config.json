@@ -45,6 +45,7 @@
         "COLUMN_COMPONENT_TYPE_ID": "componentTypeId",
         "COLUMN_COMPONENT_VALUE": "value",
         "COLUMN_CORRUPTION_ID": "corruptionId",
+        "COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE": "disableSeasonalCorruptionIncrease",
         "COLUMN_DEVELOPMENT_ID": "developmentId",
         "COLUMN_FACILITY_ID": "facilityId",
         "COLUMN_REGION_ID": "regionId",

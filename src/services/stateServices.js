@@ -171,6 +171,10 @@ const getStateById = async (id) => {
 
     let state = new State(rawState.stateId, rawState.name, rawState.treasuryAmt, rawState.desc, rawState.expenses, rawState.adminRegionModifier);
 
+    state.disableSeasonalCorruptionIncrease = Boolean(
+        rawState[constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE],
+    );
+
     let regions = await regionServices.getRegionByStateId(state.stateID);
 
     let tradeAgreements = await tradeAgreementServices.getTradeAgreementByStateId(state.stateID);
@@ -255,7 +259,9 @@ const updateState = async (state) => {
             treasuryAmt: state.treasuryAmt,
             desc: state.desc,
             expenses: state.expenses,
-            adminRegionModifier: state.adminRegionModifier
+            adminRegionModifier: state.adminRegionModifier,
+            [constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE]:
+                state.disableSeasonalCorruptionIncrease,
         })
         .catch(e => {
             console.error(e);

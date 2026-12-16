@@ -7,7 +7,7 @@ jest.mock('../src/repository/DbContext', () => ({
 const { applySeasonAdvancementPlan } = require('../src/services/seasonAdvancementPersistenceServices');
 
 describe('applySeasonAdvancementPlan', () => {
-  it('uses one executor for batched writes, timer reduction, and season insertion', async () => {
+  it('uses one executor for all seasonal writes', async () => {
     const decrement = jest.fn().mockResolvedValue(2);
     const where = jest.fn(() => ({ decrement }));
     const insert = jest.fn(() => ({ into: jest.fn().mockResolvedValue([2]) }));
@@ -20,7 +20,7 @@ describe('applySeasonAdvancementPlan', () => {
       populationUpdates: [{ regionId: 10, population: 10 }],
     }, { season: 'Summer', year: 12 }, executor);
 
-    expect(executor.raw).toHaveBeenCalledTimes(2);
+    expect(executor.raw).toHaveBeenCalledTimes(3);
     expect(executor).toHaveBeenCalledWith('MsComponent');
     expect(where).toHaveBeenCalledWith('activationTime', '>', 0);
     expect(decrement).toHaveBeenCalledWith('activationTime', 1);

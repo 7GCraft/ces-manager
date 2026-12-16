@@ -26,6 +26,25 @@ const updateValuesById = async (table, idColumn, valueColumn, updates, executor)
   await Promise.all(queries);
 };
 
+const advanceCorruption = (executor) => executor.raw(`
+  UPDATE :regionTable:
+  SET :corruptionId: = (
+    SELECT MIN(:corruptionId:) FROM :corruptionTable:
+    WHERE :corruptionId: > :regionCorruptionId:
+  )
+  WHERE :exemption: = 0
+    AND :stateId: IN (SELECT :stateId: FROM :stateTable: WHERE :exemption: = 0)
+    AND :corruptionId: < (SELECT MAX(:corruptionId:) FROM :corruptionTable:)
+`, {
+  regionTable: constants.TABLE_REGION,
+  stateTable: constants.TABLE_STATE,
+  corruptionTable: constants.TABLE_CORRUPTION,
+  corruptionId: constants.COLUMN_CORRUPTION_ID,
+  regionCorruptionId: `${constants.TABLE_REGION}.${constants.COLUMN_CORRUPTION_ID}`,
+  stateId: constants.COLUMN_STATE_ID,
+  exemption: constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE,
+});
+
 const applySeasonAdvancementPlan = async (plan, nextSeason, executor) => {
   await updateValuesById(
     constants.TABLE_STATE,
@@ -41,6 +60,7 @@ const applySeasonAdvancementPlan = async (plan, nextSeason, executor) => {
     plan.populationUpdates,
     executor,
   );
+  await advanceCorruption(executor);
   await executor(constants.TABLE_COMPONENT)
     .where(constants.COLUMN_ACTIVATION_TIME, '>', 0)
     .decrement(constants.COLUMN_ACTIVATION_TIME, 1);

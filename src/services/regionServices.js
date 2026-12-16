@@ -299,6 +299,7 @@ const getRegionById = async (id) => {
         .select([
             constants.TABLE_REGION + '.' + constants.COLUMN_REGION_ID,
             constants.TABLE_REGION + '.' + constants.COLUMN_NAME + ' AS regionName',
+            `${constants.TABLE_REGION}.${constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE}`,
             constants.TABLE_STATE + '.' + constants.COLUMN_STATE_ID + ' AS stateId',
             constants.TABLE_STATE + '.' + constants.COLUMN_NAME + ' AS stateName',
             constants.TABLE_STATE + '.' + constants.COLUMN_TREASURY_AMT,
@@ -378,6 +379,10 @@ const getRegionById = async (id) => {
             desc: rawRegion.regionDesc,
             taxRate: rawRegion.taxRate
         }
+    );
+
+    region.disableSeasonalCorruptionIncrease = Boolean(
+        rawRegion[constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE],
     );
 
     let facilities = await facilityServices.getFacilitiesByRegionId(region.regionId);
@@ -466,12 +471,14 @@ const updateRegion = async (region) => {
         .update({
             name: region.regionName,
             stateId: region.state.stateId,
-            corruptionId: region.corruption.corruptionId,
+            corruptionId: region.corruption ? region.corruption.corruptionId : undefined,
             biomeId: region.biome.biomeId,
             developmentId: region.development.developmentId,
             population: region.population,
             desc: region.desc,
-            taxRate: region.taxRate
+            taxRate: region.taxRate,
+            [constants.COLUMN_DISABLE_SEASONAL_CORRUPTION_INCREASE]:
+                region.disableSeasonalCorruptionIncrease,
         })
         .catch(e => {
             console.error(e);

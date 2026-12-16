@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const path = require('path');
-const ipcs = require(path.join(__dirname, 'src', 'handlers', 'ipcEventHandler'));
+const ipcs = require('./src/handlers/ipcEventHandler');
+const { initialiseSchema } = require('./src/repository/DbContext');
 
 let win;
 
@@ -18,10 +19,21 @@ function createWindow() {
 }
 
 
-app.on('ready', () => {
-    createWindow()
-    ipcs.initializeIpcMains();
-})
+app.on('ready', async () => {
+  try {
+    await initialiseSchema();
+  } catch (error) {
+    dialog.showErrorBox(
+      'Database error',
+      `The CES database could not be opened or upgraded.\n\n${error.message}`,
+    );
+    app.quit();
+    return;
+  }
+
+  ipcs.initializeIpcMains();
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

@@ -41,12 +41,15 @@ function getRegionInfo(initial) {
 
         ipcRenderer.send('Region:getCorruptionForAdd');
         ipcRenderer.once('Region:getCorruptionForAddOK', (e, res) => {
+            const corruptionSelect = $('#selCorruption');
             res.forEach(corruption => {
-                $('#selCorruption').append($('<option>', {
+                corruptionSelect.append($('<option>', {
                     value: corruption.corruptionId,
                     text: corruption.corruptionName
                 }));
             });
+            const initialLevel = corruptionSelect.data('initialLevel');
+            if (initialLevel !== undefined) corruptionSelect.val(initialLevel);
         });
     }
 
@@ -89,7 +92,11 @@ function getRegionInfo(initial) {
 
         $('#txtRegionName').val(res.regionName);
         $('#selState').val(res.state.stateID)
-        $('#selCorruption').val(res.corruption.corruptionId)
+        $('#selCorruption')
+            .data('initialLevel', res.corruption.corruptionId)
+            .val(res.corruption.corruptionId);
+        $('#chkDisableSeasonalCorruptionIncrease')
+            .prop('checked', res.disableSeasonalCorruptionIncrease);
         $('#selBiome').val(res.biome.biomeId)
         $('#selDevelopment').val(res.development.developmentId)
         $('#nmbPopulation').val(res.population);
@@ -108,7 +115,14 @@ function frmUpdateRegion_onSubmit() {
         regionObj['regionId'] = parseInt(window.process.argv.slice(-1));
         regionObj['regionName'] = $('#txtRegionName').val();
         regionObj['state'] = { 'stateId': parseInt($('#selState').val()) };
-        regionObj['corruption'] = { 'corruptionId': parseInt($('#selCorruption').val()) };
+        const corruptionSelect = $('#selCorruption');
+        const corruptionId = Number.parseInt(corruptionSelect.val(), 10);
+        const initialLevel = corruptionSelect.data('initialLevel');
+        if (Number.isInteger(corruptionId) && corruptionId !== initialLevel) {
+            regionObj.corruption = { corruptionId };
+        }
+        regionObj.disableSeasonalCorruptionIncrease = $('#chkDisableSeasonalCorruptionIncrease')
+            .is(':checked');
         regionObj['biome'] = { 'biomeId': parseInt($('#selBiome').val()) };
         regionObj['development'] = { 'developmentId': parseInt($('#selDevelopment').val()) };
         regionObj['population'] = parseInt($('#nmbPopulation').val());
