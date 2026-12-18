@@ -258,8 +258,8 @@ const updateResourceTierAll = async function (resourceTiers) {
  * Gets all resources.
  * @returns {Array} array of resource objects if successful, null otherwise.
  */
-const getResourceAll = async () => {
-    let rawResources = await knex
+const getResourceAll = async (connection = knex) => {
+    let rawResources = await connection
         .select('*')
         .from(constants.TABLE_RESOURCE)
         .catch(e => {
