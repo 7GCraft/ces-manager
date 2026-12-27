@@ -12,8 +12,8 @@ const ComponentType = require(config.paths.componentTypeModel);
  * @param {Number} id must be an integer.
  * @returns {Array} array of component objects if successful, null otherwise.
  */
-const getComponentByRegionId = async (id) => {
-    const rawComponents = await knex
+const getComponentByRegionId = async (id, connection = knex) => {
+    const rawComponents = await connection
         .select('*')
         .from(constants.TABLE_COMPONENT)
         .where(constants.COLUMN_REGION_ID, id)
@@ -21,9 +21,9 @@ const getComponentByRegionId = async (id) => {
             console.error(e);
         });
 
-    const componentTypes = await getComponentTypeAll();
+    const componentTypes = await getComponentTypeAll(connection);
 
-    const resources = await resourceServices.getResourceAll();
+    const resources = await resourceServices.getResourceAll(connection);
 
     if (rawComponents.length === 0 || componentTypes === null || resources === null) return null;
 
@@ -380,14 +380,7 @@ const getComponentUnusedByRegionId = async (id) => {
     return components;
 }
 
-/**
- * Creates a new component.
- * @param {Component} component must be a component object.
- * @returns {Boolean} true if successful, false otherwise.
- */
-const addComponent = async (component) => {
-    let resStatus = "OK";
-
+const toComponentRow = (component) => {
     let newValue = null;
 
     if (component.value !== null) {
@@ -404,6 +397,29 @@ const addComponent = async (component) => {
         newParentId = component.parentId;
     }
 
+    return {
+        name: component.componentName,
+        componentTypeId: component.componentType.componentTypeId,
+        regionId: component.regionId,
+        facilityId: component.facilityId,
+        value: newValue,
+        parentId: newParentId,
+        activationTime: component.activationTime,
+        isChild: newIsChild,
+    };
+};
+
+const insertComponents = (components, connection = knex) => (
+    connection(constants.TABLE_COMPONENT).insert(components.map(toComponentRow))
+);
+
+/**
+ * Creates a new component.
+ * @param {Component} component must be a component object.
+ * @returns {String} status of the insert.
+ */
+const addComponent = async (component) => {
+    let resStatus = "OK";
     let costCalcReturn = await calculateComponentCost(component.cost, component.regionId)
 
     if(costCalcReturn === "Cost exceeding treasury amount"){
@@ -411,18 +427,7 @@ const addComponent = async (component) => {
         return resStatus
     }
 
-    await knex
-        .insert({
-            name: component.componentName,
-            componentTypeId: component.componentType.componentTypeId,
-            regionId: component.regionId,
-            facilityId: component.facilityId,
-            value: newValue,
-            parentId: newParentId,
-            activationTime: component.activationTime,
-            isChild: newIsChild
-        })
-        .into(constants.TABLE_COMPONENT)
+    await insertComponents([component])
         .catch(e => {
             console.error(e);
             resStatus = "SQL Error. Something went wrong when inserting component";
@@ -560,8 +565,8 @@ const deleteComponentById = async (id) => {
  * Gets all component types.
  * @returns {Array} array of component type objects if successful, null otherwise.
  */
-const getComponentTypeAll = async () => {
-    const rawComponentTypes = await knex
+const getComponentTypeAll = async (connection = knex) => {
+    const rawComponentTypes = await connection
         .select('*')
         .from(constants.TABLE_COMPONENT_TYPE)
         .catch(e => {
@@ -718,6 +723,7 @@ exports.getComponentResourceFunctionalByStateId = getComponentResourceFunctional
 exports.getComponentFunctionalByIds = getComponentFunctionalByIds;
 exports.getComponentUnusedByRegionId = getComponentUnusedByRegionId;
 exports.addComponent = addComponent;
+exports.insertComponents = insertComponents;
 exports.calculateComponentCost = calculateComponentCost;
 exports.updateComponent = updateComponent;
 exports.deleteComponentById = deleteComponentById;

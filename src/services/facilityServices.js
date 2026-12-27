@@ -12,8 +12,8 @@ const RootComponentCollection = require(config.paths.rootComponentCollection);
  * @param {Number} id must be an integer.
  * @returns {Array} array of facility objects if successful, null otherwise.
  */
-const getFacilitiesByRegionId = async (id) => {
-    let rawFacilities = await knex
+const getFacilitiesByRegionId = async (id, connection = knex) => {
+    let rawFacilities = await connection
         .select('*')
         .from(constants.TABLE_FACILITY)
         .where(constants.COLUMN_REGION_ID, id)
@@ -21,12 +21,10 @@ const getFacilitiesByRegionId = async (id) => {
             console.error(e);
         });
 
-    let components = await componentServices.getComponentByRegionId(id);
-    let sortedComponents = await componentServices.sortChildComponents(components);
-    let rootComponentCollection = new RootComponentCollection(components);
+    if (rawFacilities.length === 0) return null;
 
-    // if (rawFacilities.length === 0 || sortedComponents === null) return null;
-    if (rawFacilities.length === 0 || rootComponentCollection === null) return null;
+    let components = await componentServices.getComponentByRegionId(id, connection);
+    let rootComponentCollection = new RootComponentCollection(components);
 
     let facilities = [];
 
@@ -109,32 +107,71 @@ const getFacilityCountByStateId = async (id) => {
     return resValue;
 }
 
-/**
- * Creates a new facility.
- * @param {Facility} facility must be a facility object.
- * @returns {Boolean} true if successful, false otherwise.
- */
+const insertFacility = (facility, connection = knex) => (
+    connection(constants.TABLE_FACILITY).insert({
+        regionId: facility.regionId,
+        name: facility.facilityName,
+        isFunctional: facility.isFunctional ? 1 : 0,
+    })
+);
+
 const addFacility = async (facility) => {
-    let resValue = true;
+    try {
+        await insertFacility(facility);
+        return true;
+    } catch (error) {
+        console.error(error);
+        return false;
+    }
+};
 
-    let newIsFunctional = 0;
+const buildFacility = async (facility, allowOverCapacity = false) => {
+    const {
+        regionId, facilityName, food, money, pop, buildingName, popName = 'Pop',
+    } = facility;
+    if (!Number.isSafeInteger(regionId) || typeof facilityName !== 'string'
+        || !facilityName.trim() || ![food, money, pop].every(Number.isSafeInteger)) {
+        throw new Error('Invalid facility details');
+    }
 
-    if (facility.isFunctional) newIsFunctional = 1;
+    return knex.transaction(async (trx) => {
+        const region = await trx(constants.TABLE_REGION)
+            .where(constants.COLUMN_REGION_ID, regionId)
+            .first(constants.COLUMN_POPULATION);
+        if (!region) throw new Error('Region not found');
 
-    await knex
-        .insert({
-            regionId: facility.regionId,
-            name: facility.facilityName,
-            isFunctional: newIsFunctional
-        })
-        .into(constants.TABLE_FACILITY)
-        .catch(e => {
-            console.error(e);
-            resValue = false;
-        })
+        if (pop > 0 && !allowOverCapacity) {
+            const facilities = await getFacilitiesByRegionId(regionId, trx);
+            const usedPopulation = (facilities || [])
+                .filter((existingFacility) => existingFacility.isFunctional)
+                .reduce((total, existingFacility) => total + existingFacility.usedPopulation, 0);
+            const availablePopulation = Math.max(0, region.population - usedPopulation);
+            if (pop > availablePopulation) {
+                return { status: 'overCapacity', requiredPopulation: pop, availablePopulation };
+            }
+        }
 
-    return resValue;
-}
+        const [facilityId] = await insertFacility(facility, trx);
+        const components = [
+            { componentTypeId: 1, componentName: popName, value: pop },
+            { componentTypeId: 2, componentName: buildingName, value: null },
+            { componentTypeId: 4, componentName: 'Food', value: food },
+            { componentTypeId: 5, componentName: 'Money', value: money },
+        ].filter(({ componentName, value }) => componentName && value !== 0)
+            .map(({ componentTypeId, componentName, value }) => ({
+                componentName,
+                componentType: { componentTypeId },
+                regionId,
+                facilityId,
+                value,
+                activationTime: 0,
+                isChild: false,
+            }));
+
+        if (components.length) await componentServices.insertComponents(components, trx);
+        return { status: 'built' };
+    });
+};
 
 /**
  * Updates the information of a facility.
@@ -252,6 +289,7 @@ const assignFacilityComponents = async (facilityId, componentIds) => {
 exports.getFacilitiesByRegionId = getFacilitiesByRegionId;
 exports.getFacilityCountByStateId = getFacilityCountByStateId;
 exports.addFacility = addFacility;
+exports.buildFacility = buildFacility;
 exports.updateFacility = updateFacility;
 exports.deleteFacilityById = deleteFacilityById;
 exports.destroyFacilityById = destroyFacilityById;

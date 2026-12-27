@@ -1,3 +1,5 @@
+/* global $, facilityTemplates, ipcRenderer */
+/* eslint-env browser */
 const FUNCTIONAL = 'functional';
 const NON_FUNCTIONAL = 'non-functional';
 
@@ -15,9 +17,28 @@ $(() => {
   addFilterListener();
 });
 
+function getFacilityComponents(regionId) {
+  ipcRenderer.send('Component:getComponentByFacilityId', regionId);
+  ipcRenderer.once('Component:getComponentByFacilityIdOK', (e, res) => {
+    if (res) {
+      res.forEach((components) => {
+        if (components != null) {
+          components.forEach((component) => {
+            if (!component.isChild) {
+              $(`#FacilityComponents${component.facilityId}`).append(`<li id="ComponentFacility${component.componentId}"><b>${component.componentName}</b></li>`);
+            } else {
+              $(`#ComponentFacility${component.parentId}`).append(`<ul><li id="ComponentFacility${component.componentId}"><b>${component.componentName}</b></li></ul>`);
+            }
+          });
+        }
+      });
+    }
+  });
+}
+
 function getFacilitiesInfo() {
-  const facilityIds = [];
-  ipcRenderer.send('Facility:getFacilitiesByRegion', parseInt(window.process.argv.slice(-1)));
+  const regionId = Number(window.process.argv.slice(-1)[0]);
+  ipcRenderer.send('Facility:getFacilitiesByRegion', regionId);
   ipcRenderer.once('Facility:getFacilitiesByRegionOK', (e, res) => {
     dataAvailable = true;
     if (res != null) {
@@ -73,28 +94,8 @@ function getFacilitiesInfo() {
           $(`#FacilityHeading${facility.facilityId}`).css('background-color', '#f2c9c9');
           $(`#chkFunctional${facility.facilityId}`).prop('checked', false);
         }
-
-        facilityIds.push(facility.facilityId);
       });
-    }
-  });
-
-  ipcRenderer.send('Component:getComponentByFacilityId', parseInt(window.process.argv.slice(-1)));
-  ipcRenderer.once('Component:getComponentByFacilityIdOK', (e, res) => {
-    if (res != false) {
-      res.forEach((components) => {
-        if (components != null) {
-          components.forEach((component) => {
-            const facilityId = facilityIds.find((id) => id == component.facilityId);
-
-            if (!component.isChild) {
-              $(`#FacilityComponents${facilityId}`).append(`<li id="ComponentFacility${component.componentId}"><b>${component.componentName}</b></li>`);
-            } else {
-              $(`#ComponentFacility${component.parentId}`).append(`<ul><li id="ComponentFacility${component.componentId}"><b>${component.componentName}</b></li></ul>`);
-            }
-          });
-        }
-      });
+      getFacilityComponents(regionId);
     }
   });
   $('#btnCloseAllFacilities').hide();
@@ -115,16 +116,19 @@ function sortFacility(facility) {
 }
 
 function getFacilityTemplate() {
-  for (const template of facilityTemplates) {
-    const templateOption = `
-            <a class="dropdown-item" onclick="addTemplateToForm()" type="button" id="template-${template.name}">${template.name}</a>
-            `;
-    $('#facility-template-dropdown').append(templateOption);
-  }
-  $('#facility-template-dropdown a').on('click', function (e) {
-    e.preventDefault();
-    $('#txtFacilityName').val($(this).text());
-    $('#chkFunctional').prop('checked', true);
+  const templateSelect = $('#selFacilityTemplate');
+  facilityTemplates.forEach((template, index) => {
+    templateSelect.append($('<option>').val(index).text(template.name));
+  });
+  templateSelect.on('change', () => {
+    const templateIndex = templateSelect.val();
+    const template = facilityTemplates[templateIndex] || {};
+    $('#txtFacilityName').val(template.name || '');
+    $('#nmbFacilityFood').val(template.food || 0);
+    $('#nmbFacilityMoney').val(template.money || 0);
+    $('#nmbFacilityPop').val(template.population || 0);
+    $('#nmbFacilityFood, #nmbFacilityMoney, #nmbFacilityPop').prop('readOnly', templateIndex !== '');
+    $('#chkNewFacilityFunctional').prop('checked', templateIndex !== '');
   });
 }
 
@@ -147,27 +151,39 @@ function addOpenCloseListListener() {
 }
 
 function addNewFacilityListener() {
-  $('#frmAddFacility').on('submit', (e) => {
+  const buildButton = $('#btnBuildFacility');
+  const buildError = $('#facilityBuildError');
+  $('#mdlAddFacility').on('hide.bs.modal', (e) => {
+    if (buildButton.prop('disabled')) e.preventDefault();
+  });
+  $('#frmAddFacility').on('submit', async (e) => {
     e.preventDefault();
+    if (buildButton.prop('disabled')) return;
 
-    facilityObj = {};
-    facilityObj.regionId = parseInt(window.process.argv.slice(-1));
-    facilityObj.facilityName = $('#txtFacilityName').val();
-    if ($('#chkFunctional').is(':checked')) {
-      facilityObj.isFunctional = true;
-    } else {
-      facilityObj.isFunctional = false;
-    }
-
-    ipcRenderer.send('Facility:addFacility', facilityObj);
-    ipcRenderer.once('Facility:addFacilityOK', (e, res) => {
-      if (res) {
-        alert('Successfully added facility');
+    const template = facilityTemplates[$('#selFacilityTemplate').val()] || {};
+    const facility = {
+      regionId: Number(window.process.argv.slice(-1)[0]),
+      facilityName: $('#txtFacilityName').val().trim(),
+      isFunctional: $('#chkNewFacilityFunctional').is(':checked'),
+      food: Number($('#nmbFacilityFood').val()),
+      money: Number($('#nmbFacilityMoney').val()),
+      pop: Number($('#nmbFacilityPop').val()),
+      popName: template.popName,
+      buildingName: template.componentBuildingName,
+    };
+    buildButton.prop('disabled', true);
+    buildError.addClass('d-none');
+    try {
+      const result = await ipcRenderer.invoke('Facility:buildFacility', facility);
+      if (result === 'built') {
         ipcRenderer.send('ReloadPageOnUpdate');
-      } else {
-        $('#regionMessage').append('<div class="alert alert-danger alert-dismissible"><a href="#" class="close" data-dismiss="alert" aria-label="close">&times;</a>Something went wrong when adding facility</div>');
+        return;
       }
-    });
+      if (result !== 'cancelled') buildError.removeClass('d-none');
+    } catch (error) {
+      buildError.removeClass('d-none');
+    }
+    buildButton.prop('disabled', false);
   });
 }
 

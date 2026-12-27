@@ -1,11 +1,14 @@
 /* eslint-disable */
-const { ipcMain, webContents } = require('electron');
+const {
+  BrowserWindow, dialog, ipcMain, webContents,
+} = require('electron');
 
 const getFacilityService = () => require('../../services/facilityServices');
 
 const handle = () => {
   ipcMain.on('Facility:getFacilitiesByRegion', getFacilitiesByRegion);
   ipcMain.on('Facility:addFacility', addFacility);
+  ipcMain.handle('Facility:buildFacility', buildFacility);
   ipcMain.on('Facility:updateFacility', updateFacility);
   ipcMain.on('Facility:deleteFacility', deleteFacility);
   ipcMain.on('Facility:getFacilitiesByState', getFacilitiesByState);
@@ -43,6 +46,30 @@ const addFacility = (e, args) => {
       win.send('Facility:addFacilityOK', result);
     });
   });
+};
+
+const buildFacility = async (e, facility) => {
+  const service = getFacilityService();
+  let result = await service.buildFacility(facility);
+  if (result.status === 'overCapacity') {
+    const parent = BrowserWindow.fromWebContents(e.sender);
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'warning',
+      title: 'Population warning',
+      message: `This facility needs ${result.requiredPopulation} Pop, but only ${result.availablePopulation} Pop is available in this region.`,
+      buttons: ['Go Back', 'Build Anyway'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1) return 'cancelled';
+    result = await service.buildFacility(facility, true);
+  }
+  if (result.status === 'built') {
+    webContents.getAllWebContents().forEach((win) => {
+      win.send('Facility:addFacilityOK', true);
+    });
+  }
+  return result.status;
 };
 
 /**
