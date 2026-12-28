@@ -71,8 +71,15 @@ jobs:
         run: |
           $packageName = "CES Application $env:BUILD_VERSION"
           $fileVersion = ($env:BUILD_VERSION -split '-', 2)[0]
-          npx electron-packager . $packageName --app-version=$fileVersion --platform=win32 --arch=x64 --out=release --prune=true
+          npx electron-packager . $packageName --app-version=$fileVersion --platform=win32 --arch=x64 --out=release --prune=true '--asar.unpack=*.node' '--ignore=^/CES Application.*-win32-x64($|/)' '--ignore=^/test($|/)'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $resources = "release\$packageName-win32-x64\resources"
+          $env:CES_ASAR = "$resources\app.asar"
+          node -e "const asar = require('asar'); if (!asar.listPackage(process.env.CES_ASAR).some(p => p.replace(/\\/g, '/') === '/db/ces.db')) { throw new Error('Bundled database missing from app.asar'); }"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-ChildItem "$resources\app.asar.unpacked\node_modules\sqlite3" -Filter '*.node' -Recurse -ErrorAction SilentlyContinue)) {
+            throw 'Unpacked SQLite native module is missing'
+          }
           Compress-Archive -Path "release\$packageName-win32-x64\*" -DestinationPath "release\$packageName-win32-x64.zip"
 
       - name: Upload Windows package
